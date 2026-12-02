@@ -168,8 +168,8 @@ final class OrderController extends AbstractController
     }
 
     /**
-     * Why a static side can't be requested for the days: it is sold by whole calendar months, from a month
-     * that hasn't begun yet, and never over another client's booking (confirmed or a hold in force).
+     * Why a static side can't be requested for the days: it is placed from any day for a month at least,
+     * not from a day gone by, and never over another client's booking (confirmed or a hold in force).
      * Screens are sold by days and their slots are left for the manager to check.
      */
     private function staticProblem(ProductSide $side, \DateTimeImmutable $from, \DateTimeImmutable $to): ?string
@@ -179,11 +179,11 @@ final class OrderController extends AbstractController
         }
 
         $name = \sprintf('«%s», сторона %s', $side->getProduct()?->getName(), $side->getName());
-        if (!MonthCalendar::isWholeMonths($from, $to)) {
-            return \sprintf('%s продаётся целыми месяцами — с 1-го по последнее число.', $name);
+        if (MonthCalendar::monthCount($from, $to) < 1) {
+            return \sprintf('%s размещается минимум на 1 месяц — с любого числа: с 15 января по 14 февраля и дольше.', $name);
         }
         if ($from < $this->clock->now()->setTime(0, 0)) {
-            return \sprintf('%s: месяц уже начался — выберите следующий.', $name);
+            return \sprintf('%s: первый день уже прошёл — выберите сегодня или позже.', $name);
         }
         if (null !== $this->bookings->availabilityProblem($side, $from, $to, null)) {
             return \sprintf('%s уже занята на %s — выберите другие месяцы.', $name, MonthCalendar::periodLabel($from, $to));

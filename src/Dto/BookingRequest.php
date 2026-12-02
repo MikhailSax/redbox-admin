@@ -14,8 +14,9 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 /**
  * Data of the "new booking" form; turned into a Booking by BookingManager::hold().
  *
- * Whole sides are booked by month ($startMonth + $months), airtime by days ($startDate … $endDate), two weeks at least.
- * Airtime may also be booked by month (media plans): then $startDate stays empty.
+ * Whole sides (static) are booked from any day for whole months ($startDate + $months: 15 January for a month is
+ * 15 January – 14 February), one month at least; airtime by days ($startDate … $endDate), two weeks at least.
+ * Both may also be booked by calendar month (media plans): $startMonth + $months, $startDate left empty.
  * The mode is the chosen side's: a structure may have a screen on one side and a static poster on another,
  * so the form sends both sets of fields and only the side's set counts.
  */
@@ -32,7 +33,7 @@ final class BookingRequest
 
     public ?int $months = 1;
 
-    /** First day, airtime by days */
+    /** First day: airtime by days, a whole side from any day */
     public ?\DateTimeImmutable $startDate = null;
 
     /** Last day (inclusive), airtime by days */
@@ -126,6 +127,12 @@ final class BookingRequest
         return $this->isAirtime() && null !== $this->startDate;
     }
 
+    /** The first day is a chosen day (not the 1st of $startMonth): it can't be in the past unless back-dated */
+    public function startsOnChosenDay(): bool
+    {
+        return null !== $this->startDate;
+    }
+
     /**
      * The booked days: the given dates, or the whole months.
      *
@@ -137,9 +144,9 @@ final class BookingRequest
             return [$this->startDate->setTime(0, 0), ($this->endDate ?? $this->startDate)->setTime(0, 0)];
         }
 
-        $start = MonthCalendar::parse((string) $this->startMonth);
+        $start = null !== $this->startDate ? $this->startDate->setTime(0, 0) : MonthCalendar::parse((string) $this->startMonth);
 
-        return [$start, MonthCalendar::lastDay($start->modify(\sprintf('+%d months', max(1, (int) $this->months) - 1)))];
+        return [$start, MonthCalendar::monthsEnd($start, max(1, (int) $this->months))];
     }
 
     /** Same rule as media plans and payments: an account that hasn't confirmed its e-mail isn't a client yet */
@@ -189,11 +196,12 @@ final class BookingRequest
             return;
         }
 
-        if (null === $this->startMonth || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $this->startMonth)) {
-            $context->buildViolation('Выберите месяц')->atPath('startMonth')->addViolation();
+        // a whole side: from any day (the form) or from the 1st of a month (media plans)
+        if (null === $this->startDate && (null === $this->startMonth || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $this->startMonth))) {
+            $context->buildViolation('Укажите первый день')->atPath('startDate')->addViolation();
         }
         if (null === $this->months || $this->months < 1 || $this->months > 12) {
-            $context->buildViolation('Срок — от 1 до 12 месяцев')->atPath('months')->addViolation();
+            $context->buildViolation('Срок — от 1 до 12 месяцев: статика размещается минимум на месяц')->atPath('months')->addViolation();
         }
     }
 }

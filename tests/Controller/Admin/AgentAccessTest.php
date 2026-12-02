@@ -106,7 +106,7 @@ final class AgentAccessTest extends AdminWebTestCase
         self::assertSelectorTextContains('h2', 'Занятость на 12 месяцев');
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->billboard->getSides()->first()->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['months'] = '1';
         $values['booking_form']['client'] = (string) $customer->getId();
         $this->submit($uri, $values);

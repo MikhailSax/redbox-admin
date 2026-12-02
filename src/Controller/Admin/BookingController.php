@@ -116,12 +116,9 @@ final class BookingController extends AbstractController
         }
         // a month ahead starts the booking on its 1st, the current one today
         $start = null !== $from && $from > $now->format('Y-m') ? MonthCalendar::parse($from) : $now->setTime(0, 0);
+        $bookingRequest->startDate = $start;
         if ($airtime) {
-            $bookingRequest->startDate = $start;
             $bookingRequest->endDate = $start->modify(\sprintf('+%d days', BookingMode::MIN_DAYS - 1));
-        }
-        if ($whole && null !== $from && $from >= $now->format('Y-m')) {
-            $bookingRequest->startMonth = $from;
         }
 
         // managers may enter a placement afterwards, with past days; agents book from today on

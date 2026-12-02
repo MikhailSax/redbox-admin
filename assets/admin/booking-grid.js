@@ -81,7 +81,10 @@ function highlight() {
 function fill() {
     setValue(field('side'), pick.side);
     if (isMonth(pick.from)) {
-        setValue(field('startMonth'), pick.from);
+        // a whole side starts on the 1st of the picked month, or today in the running one (the day may be changed)
+        const today = isoDay(new Date());
+        const first = pick.from + '-01';
+        setValue(field('startDate'), first < today && today.startsWith(pick.from) ? today : first);
         setValue(field('months'), Math.min(12, monthsBetween(pick.from, pick.to)));
     } else {
         setValue(field('startDate'), pick.from);

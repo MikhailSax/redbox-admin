@@ -13,7 +13,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Booking of a structure side for an inclusive period of days.
- * Whole sides (static, prismatron) are booked for whole calendar months; airtime (video) sides for any days
+ * Whole sides (static, prismatron) are booked from any day for whole months, one at least (15 January – 14 February);
+ * airtime (video) sides for any days
  * (two weeks at least), $slots slots of the screen's block.
  *
  * Created as a 24h hold via BookingManager; a hold that is not confirmed in time
@@ -188,9 +189,7 @@ class Booking
 
     public function getMonthCount(): int
     {
-        $diff = $this->startDate->diff($this->endDate->modify('+1 day'));
-
-        return $diff->y * 12 + $diff->m;
+        return MonthCalendar::monthCount($this->startDate, $this->endDate);
     }
 
     /** The booking shares at least one day with [$from, $to] */

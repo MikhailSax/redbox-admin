@@ -48,6 +48,34 @@ class MonthCalendar
         return (int) \DateTimeImmutable::createFromInterface($start)->setTime(0, 0)->diff(\DateTimeImmutable::createFromInterface($end)->setTime(0, 0))->days + 1;
     }
 
+    /**
+     * Last day of $months months placed from $start: the day before the same date $months months later
+     * (15 January + 1 month → 14 February; from the 1st → the last day of a month). A month without that day
+     * ends on its last day (31 January + 1 month → 28 February).
+     */
+    public static function monthsEnd(\DateTimeInterface $start, int $months): \DateTimeImmutable
+    {
+        $start = \DateTimeImmutable::createFromInterface($start)->setTime(0, 0);
+        $day = (int) $start->format('j');
+        if (1 === $day) {
+            return self::lastDay(self::firstDay($start)->modify(\sprintf('+%d months', $months - 1)));
+        }
+
+        return self::dayOf(self::firstDay($start)->modify(\sprintf('+%d months', $months)), $day - 1);
+    }
+
+    /** Whole months of placement from $start to $end inclusive: 15 January – 14 March is 2 */
+    public static function monthCount(\DateTimeInterface $start, \DateTimeInterface $end): int
+    {
+        $last = \DateTimeImmutable::createFromInterface($end)->format('Y-m-d');
+        $count = 0;
+        while ($count < 1200 && self::monthsEnd($start, $count + 1)->format('Y-m-d') <= $last) {
+            ++$count;
+        }
+
+        return $count;
+    }
+
     /** The period starts on the 1st and ends on the last day of a month */
     public static function isWholeMonths(\DateTimeInterface $start, \DateTimeInterface $end): bool
     {

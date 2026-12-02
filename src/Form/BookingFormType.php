@@ -9,7 +9,6 @@ use App\Entity\ProductSide;
 use App\Entity\User;
 use App\Enum\BookingKind;
 use App\Enum\BookingMode;
-use App\Service\MonthCalendar;
 use App\Twig\AdminExtension;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -29,9 +28,6 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class BookingFormType extends AbstractType
 {
-    /** How far back whole months are offered to a back-dated booking */
-    private const BACKDATE_MONTHS = 12;
-
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         /** @var Product $product */
@@ -66,7 +62,7 @@ class BookingFormType extends AbstractType
 
                     return $qb->andWhere('s.working = true');
                 },
-                'choice_label' => static fn (ProductSide $side): string => 'Сторона '.$side->getName().($side->isAirtime() ? \sprintf(' · %s по %d сек', AdminExtension::plural($side->getSlotCount(), 'слот', 'слота', 'слотов'), $side->getSlotSeconds()) : ($mixed ? ' · на месяц' : '')),
+                'choice_label' => static fn (ProductSide $side): string => 'Сторона '.$side->getName().($side->isAirtime() ? \sprintf(' · %s по %d сек', AdminExtension::plural($side->getSlotCount(), 'слот', 'слота', 'слотов'), $side->getSlotSeconds()) : ($mixed ? ' · от месяца' : '')),
                 'choice_attr' => static fn (ProductSide $side): array => ['data-booking-mode' => $side->getBookingMode()->value],
                 'placeholder' => $product->getSides()->filter(static fn (ProductSide $side) => $side->isWorking())->count() > 1 ? 'Выберите сторону' : false,
             ])
@@ -143,55 +139,40 @@ class BookingFormType extends AbstractType
             ]);
         }
 
+        // Airtime is sold by days, two weeks at least; whole sides (static) from any day for whole months, one at least.
+        // A running booking keeps its first day in the past.
+        // Managers may book back-dated (a placement entered afterwards): no earliest day then.
+        $today = \DateTimeImmutable::createFromInterface($options['now'])->format('Y-m-d');
+        if (null !== $editing && $editing->getStartDate()->format('Y-m-d') < $today) {
+            $today = $editing->getStartDate()->format('Y-m-d');
+        }
+        $earliest = $options['backdate'] ? [] : ['min' => $today];
+        $builder->add('startDate', DateType::class, [
+            'label' => 'С',
+            'widget' => 'single_text',
+            'input' => 'datetime_immutable',
+            'attr' => $earliest,
+            'help' => $whole && !$airtime ? 'Любое число: срок считается от него — с 15 января на месяц это по 14 февраля.' : null,
+        ]);
+
         if ($airtime) {
-            // Airtime is sold by days, two weeks at least; a running booking keeps its first day in the past.
-            // Managers may book back-dated (a placement entered afterwards): no earliest day then.
-            $today = \DateTimeImmutable::createFromInterface($options['now'])->format('Y-m-d');
-            if (null !== $editing && $editing->getStartDate()->format('Y-m-d') < $today) {
-                $today = $editing->getStartDate()->format('Y-m-d');
-            }
-            $earliest = $options['backdate'] ? [] : ['min' => $today];
-            $builder
-                ->add('startDate', DateType::class, [
-                    'label' => 'С',
-                    'widget' => 'single_text',
-                    'input' => 'datetime_immutable',
-                    'required' => !$mixed,
-                    'attr' => $earliest,
-                ])
-                ->add('endDate', DateType::class, [
-                    'label' => 'По (включительно)',
-                    'widget' => 'single_text',
-                    'input' => 'datetime_immutable',
-                    'required' => !$mixed,
-                    'attr' => $earliest,
-                ]);
+            $builder->add('endDate', DateType::class, [
+                'label' => 'По (включительно)',
+                'widget' => 'single_text',
+                'input' => 'datetime_immutable',
+                'required' => !$mixed,
+                'attr' => $earliest,
+            ]);
         }
 
         if ($whole) {
-            // Whole sides are sold by calendar months
-            $months = [];
-            // a running booking: from its first month on; back-dated booking: a year back
-            $first = null !== $editing && $editing->getStartDate() < MonthCalendar::firstDay($options['now']) ? $editing->getStartDate() : $options['now'];
-            if ($options['backdate']) {
-                $first = min(MonthCalendar::firstDay($first), MonthCalendar::firstDay($options['now'])->modify(\sprintf('-%d months', self::BACKDATE_MONTHS)));
-            }
-            $count = 11 + \count(MonthCalendar::between(MonthCalendar::firstDay($first), MonthCalendar::firstDay($options['now'])));
-            foreach (MonthCalendar::range($first, $count) as $month) {
-                $months[MonthCalendar::label($month)] = $month->format('Y-m');
-            }
-            $builder
-                ->add('startMonth', ChoiceType::class, [
-                    'label' => 'С месяца',
-                    'choices' => $months,
-                ])
-                ->add('months', ChoiceType::class, [
-                    'label' => 'Срок',
-                    'choices' => array_combine(
-                        array_map(static fn (int $n) => $n.' '.self::monthWord($n), range(1, 12)),
-                        range(1, 12),
-                    ),
-                ]);
+            $builder->add('months', ChoiceType::class, [
+                'label' => 'Срок',
+                'choices' => array_combine(
+                    array_map(static fn (int $n) => $n.' '.self::monthWord($n), range(1, 12)),
+                    range(1, 12),
+                ),
+            ]);
         }
 
         if ($airtime) {

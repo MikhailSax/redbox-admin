@@ -248,7 +248,7 @@ final class ApiCatalogTest extends AdminWebTestCase
         self::assertSame(0, $this->em->getRepository(Lead::class)->count([]));
     }
 
-    public function testStaticSideIsRequestedByWholeFreeMonths(): void
+    public function testStaticSideIsRequestedFromAnyDayForAMonthAtLeast(): void
     {
         $side = $this->billboard->getSides()->first();
         // another client already holds November
@@ -262,23 +262,25 @@ final class ApiCatalogTest extends AdminWebTestCase
 
         $order = fn (string $from, string $to) => $this->post('/api/v1/orders', ['contactName' => 'Иван', 'phone' => '+7 900 111-22-33', 'agree' => true, 'items' => [['sideId' => $side->getId(), 'from' => $from, 'to' => $to]]]);
 
-        // from the 15th: a static side is sold from the 1st to the last day of a month
-        $days = $order('2026-10-15', '2026-11-14');
-        self::assertSame(422, $days['status']);
-        self::assertSame('unavailable_sides', $days['body']['error']);
-        self::assertStringContainsString('целыми месяцами', $days['body']['message']);
+        // less than a month: a static side is placed for a month at least, from any day
+        $short = $order('2026-10-15', '2026-11-10');
+        self::assertSame(422, $short['status']);
+        self::assertSame('unavailable_sides', $short['body']['error']);
+        self::assertStringContainsString('минимум на 1 месяц', $short['body']['message']);
 
-        // September has begun (today is the 10th)
-        $begun = $order('2026-09-01', '2026-09-30');
+        // the first day is gone (today is the 10th)
+        $begun = $order('2026-09-05', '2026-10-04');
         self::assertSame(422, $begun['status']);
-        self::assertStringContainsString('месяц уже начался', $begun['body']['message']);
+        self::assertStringContainsString('первый день уже прошёл', $begun['body']['message']);
 
-        // October and November: November is the other client's
-        $taken = $order('2026-10-01', '2026-11-30');
+        // from the 15th of October for a month runs into the other client's November
+        $taken = $order('2026-10-15', '2026-11-14');
         self::assertSame(422, $taken['status']);
         self::assertStringContainsString('уже занята', $taken['body']['message']);
         self::assertSame(0, $this->em->getRepository(Lead::class)->count([]));
 
+        // from today for a month is free
+        self::assertSame(201, $order('2026-09-10', '2026-10-09')['status']);
         // October alone is free
         self::assertSame(201, $order('2026-10-01', '2026-10-31')['status']);
     }

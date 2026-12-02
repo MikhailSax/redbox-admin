@@ -205,12 +205,11 @@
                 {% set whole_row = mixed ? {row_attr: {'data-booking-mode': 'side'}} : {} %}
                 <div class="grid gap-x-6 md:grid-cols-3">
                     {{ form_row(form.side, mixed ? {attr: {'data-booking-mode-source': ''}} : {}) }}
-                    {% if form.startDate is defined %}
-                        {{ form_row(form.startDate, airtime_row) }}
+                    {{ form_row(form.startDate) }}
+                    {% if form.endDate is defined %}
                         {{ form_row(form.endDate, airtime_row) }}
                     {% endif %}
-                    {% if form.startMonth is defined %}
-                        {{ form_row(form.startMonth, whole_row) }}
+                    {% if form.months is defined %}
                         {{ form_row(form.months, whole_row) }}
                     {% endif %}
                 </div>

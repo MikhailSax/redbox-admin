@@ -62,7 +62,7 @@ final class BookingControllerTest extends AdminWebTestCase
 
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'B')->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['months'] = '2';
         $values['booking_form']['client'] = (string) $this->customer->getId();
         $this->submit($uri, $values);
@@ -85,12 +85,50 @@ final class BookingControllerTest extends AdminWebTestCase
         self::assertSame('me@redbox.local', $booking->getCreatedBy()?->getEmail());
     }
 
+    public function testStaticSideIsBookedFromAnyDayForAMonthAtLeast(): void
+    {
+        $crawler = $this->client->request('GET', $this->url($this->billboard));
+        // the form starts today
+        self::assertSame('2026-09-10', $crawler->filter('input[name="booking_form[startDate]"]')->attr('value'));
+        [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
+        $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
+        $values['booking_form']['client'] = (string) $this->customer->getId();
+
+        // from the 15th for a month: to the 14th of the next one
+        $values['booking_form']['startDate'] = '2026-09-15';
+        $values['booking_form']['months'] = '1';
+        $this->submit($uri, $values);
+        $booking = $this->em->getRepository(Booking::class)->findOneBy([]);
+        self::assertResponseRedirects('/admin/bookings/'.$booking->getId());
+        self::assertSame('2026-09-15', $booking->getStartDate()->format('Y-m-d'));
+        self::assertSame('2026-10-14', $booking->getEndDate()->format('Y-m-d'));
+        self::assertSame(1, $booking->getMonthCount());
+
+        // side A is taken up to the 14th, free from the 15th
+        $values['booking_form']['startDate'] = '2026-10-14';
+        $this->submit($uri, $values);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('[role=alert]', 'Сторона A уже забронирована');
+        $values['booking_form']['startDate'] = '2026-10-15';
+        $values['booking_form']['months'] = '3';
+        $this->submit($uri, $values);
+        self::assertResponseRedirects();
+        $next = $this->em->getRepository(Booking::class)->findOneBy(['startDate' => new \DateTimeImmutable('2026-10-15')]);
+        self::assertSame('2027-01-14', $next->getEndDate()->format('Y-m-d'));
+        self::assertSame(3, $next->getMonthCount());
+
+        // less than a month is not offered: no "0 months"
+        $values['booking_form']['months'] = '0';
+        $this->submit($uri, $values);
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testBookingWithoutAClientCardIsRefused(): void
     {
         $crawler = $this->client->request('GET', $this->url($this->billboard));
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['client'] = '';
         $this->submit($uri, $values);
 
@@ -132,7 +170,7 @@ final class BookingControllerTest extends AdminWebTestCase
         $crawler = $this->client->request('GET', $this->url($this->billboard));
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
-        $values['booking_form']['startMonth'] = '2026-09';
+        $values['booking_form']['startDate'] = '2026-09-01';
         $values['booking_form']['client'] = (string) $this->customer->getId();
         $values['booking_form']['clientName'] = 'Второй';
         $values['booking_form']['clientPhone'] = '123';
@@ -148,7 +186,7 @@ final class BookingControllerTest extends AdminWebTestCase
         $crawler = $this->client->request('GET', $this->url($this->billboard));
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['client'] = '';
 
         // neither a client from the list nor a new one
@@ -174,7 +212,7 @@ final class BookingControllerTest extends AdminWebTestCase
         $crawler = $this->client->request('GET', $this->url($this->screen));
         self::assertSelectorTextContains('h2', 'Занятость эфира на 42 дней');
         self::assertSame('1', $crawler->filter('input[name="booking_form[slots]"]')->attr('value'));
-        self::assertSelectorNotExists('select[name="booking_form[startMonth]"]');
+        self::assertSelectorNotExists('select[name="booking_form[months]"]');
         // dates start as the shortest placement from today: two weeks
         self::assertSame('2026-09-10', $crawler->filter('input[name="booking_form[startDate]"]')->attr('value'));
         self::assertSame('2026-09-23', $crawler->filter('input[name="booking_form[endDate]"]')->attr('value'));
@@ -239,10 +277,9 @@ final class BookingControllerTest extends AdminWebTestCase
         self::assertResponseRedirects('/admin/bookings/'.$booking->getId());
         self::assertSame('2026-08-20', $booking->getStartDate()->format('Y-m-d'));
 
-        // the billboard: a month gone, from the year back on offer
-        $options = $this->client->request('GET', $this->url($this->billboard))->filter('#booking_form_startMonth option')->each(static fn ($o) => $o->attr('value'));
-        self::assertSame('2025-09', $options[0]);
-        $book($this->billboard, ['startMonth' => '2026-07', 'months' => '1']);
+        // the billboard: a month gone, no earliest day either
+        self::assertNull($this->client->request('GET', $this->url($this->billboard))->filter('#booking_form_startDate')->attr('min'));
+        $book($this->billboard, ['startDate' => '2026-07-01', 'months' => '1']);
         self::assertSame(2, $this->em->getRepository(Booking::class)->count([]));
         self::assertNotNull($this->em->getRepository(Booking::class)->findOneBy(['startDate' => new \DateTimeImmutable('2026-07-01')]));
 
@@ -271,7 +308,8 @@ final class BookingControllerTest extends AdminWebTestCase
         self::assertSame(['A'], $grids->eq(1)->filter('th')->each(static fn ($th) => $th->text()));
         // both sets of fields; the side options tell the page which set to show
         self::assertCount(1, $crawler->filter('input[name="booking_form[slots]"]'));
-        self::assertCount(1, $crawler->filter('select[name="booking_form[startMonth]"]'));
+        self::assertCount(1, $crawler->filter('input[name="booking_form[startDate]"]'));
+        self::assertCount(1, $crawler->filter('select[name="booking_form[months]"]'));
         self::assertSame('airtime', $crawler->filter('option[value="'.$sideB->getId().'"]')->attr('data-booking-mode'));
         self::assertSame('Сторона B · 12 слотов по 5 сек', $crawler->filter('option[value="'.$sideB->getId().'"]')->text());
         self::assertSame('side', $crawler->filter('option[value="'.$sideA->getId().'"]')->attr('data-booking-mode'));
@@ -296,7 +334,7 @@ final class BookingControllerTest extends AdminWebTestCase
 
         // the static side is booked by months: the dates and the slots of the form don't apply to it
         $values['booking_form']['side'] = (string) $sideA->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['months'] = '1';
         $this->submit($uri, $values);
         self::assertResponseRedirects();
@@ -554,7 +592,7 @@ final class BookingControllerTest extends AdminWebTestCase
             $crawler = $this->client->request('GET', $this->url($this->billboard));
             [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
             $values['booking_form']['side'] = (string) $this->side($this->billboard, $side)->getId();
-            $values['booking_form']['startMonth'] = '2026-09';
+            $values['booking_form']['startDate'] = '2026-09-01';
             $values['booking_form']['months'] = '1';
             $values['booking_form']['client'] = (string) $this->customer->getId();
             $values['booking_form']['kind'] = $kind;
@@ -659,7 +697,7 @@ final class BookingControllerTest extends AdminWebTestCase
         $crawler = $this->client->request('GET', $this->url($this->billboard));
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
-        $values['booking_form']['startMonth'] = '2026-09';
+        $values['booking_form']['startDate'] = '2026-09-01';
         $values['booking_form']['months'] = '2';
         $values['booking_form']['client'] = (string) $this->customer->getId();
         $values['booking_form']['soldPrice'] = '60000';
@@ -959,7 +997,7 @@ final class BookingControllerTest extends AdminWebTestCase
         self::assertCount(0, $crawler->filter('input[name="booking_form[newClientType]"][checked]'));
         [$values, $uri] = $this->formValues($crawler, 'Забронировать на 24 часа');
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'A')->getId();
-        $values['booking_form']['startMonth'] = '2026-10';
+        $values['booking_form']['startDate'] = '2026-10-01';
         $values['booking_form']['client'] = '';
         $values['booking_form']['newClient'] = 'ИП Сидоров С. С.';
 
@@ -1200,7 +1238,7 @@ final class BookingControllerTest extends AdminWebTestCase
         // the form starts with that side and month
         $crawler = $this->client->request('GET', $this->url($this->billboard).'?side='.$sideB->getId().'&from=2026-11');
         self::assertSame((string) $sideB->getId(), $crawler->filter('select[name="booking_form[side]"] option[selected]')->attr('value'));
-        self::assertSame('2026-11', $crawler->filter('select[name="booking_form[startMonth]"] option[selected]')->attr('value'));
+        self::assertSame('2026-11-01', $crawler->filter('input[name="booking_form[startDate]"]')->attr('value'));
         // a screen starts on the 1st of a month ahead
         $crawler = $this->client->request('GET', $this->url($this->screen).'?from=2026-11');
         self::assertSame('2026-11-01', $crawler->filter('input[name="booking_form[startDate]"]')->attr('value'));
@@ -1271,12 +1309,12 @@ final class BookingControllerTest extends AdminWebTestCase
         $crawler = $this->client->request('GET', '/admin/bookings/'.$booking->getId().'/edit');
         self::assertResponseIsSuccessful();
         [$values, $uri] = $this->formValues($crawler, 'Сохранить');
-        self::assertSame('2026-10', $values['booking_form']['startMonth']);
+        self::assertSame('2026-10-01', $values['booking_form']['startDate']);
         self::assertArrayNotHasKey('services', $values['booking_form']);
 
         // side B is taken in December
         $values['booking_form']['side'] = (string) $this->side($this->billboard, 'B')->getId();
-        $values['booking_form']['startMonth'] = '2026-11';
+        $values['booking_form']['startDate'] = '2026-11-01';
         $values['booking_form']['months'] = '2';
         $this->submit($uri, $values);
         self::assertResponseStatusCodeSame(422);

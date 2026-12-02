@@ -21,7 +21,8 @@ use Symfony\Component\Lock\LockFactory;
  * Booking rules:
  *  - every booking is made for a client card (BookingRequest::$client): that's who the side is taken by;
  *  - the side's type decides (sides of one structure may differ: a screen and a static poster);
- *  - whole sides: a side is booked for whole months, one active booking at a time;
+ *  - whole sides (static): booked from any day for whole months (15 January – 14 February), one month at least,
+ *    one active booking at a time;
  *  - airtime sides (video): sold by days; the screen's block has a number of slots (ProductSide::$slotCount,
  *    12 by default) and a booking takes one or more of them on every day, each whole or in part (5 seconds of
  *    a 10-second slot, the other 5 go to another client). The load is counted in seconds of the block:
@@ -69,6 +70,9 @@ class BookingManager
         if (MonthCalendar::days($start, $end) < BookingMode::MIN_DAYS) {
             throw new BookingException(\sprintf('Минимальное размещение — %d дней.', BookingMode::MIN_DAYS));
         }
+        if (!$this->isAirtime($side) && MonthCalendar::monthCount($start, $end) < 1) {
+            throw new BookingException('Статика размещается минимум на 1 месяц.');
+        }
 
         // Serialises bookings of the same side, so two managers can't take the last slot at once.
         $lock = $this->lockFactory->createLock('booking-side-'.$side->getId(), 30);
@@ -76,7 +80,7 @@ class BookingManager
 
         try {
             $now = $this->clock->now();
-            if (!$backdate && $request->isByDays() && $start < $now->setTime(0, 0)) {
+            if (!$backdate && $request->startsOnChosenDay() && $start < $now->setTime(0, 0)) {
                 throw new BookingException('Первый день брони уже прошёл — выберите сегодня или позже.');
             }
             $this->assertAvailable($side, $start, $end, $slots, $seconds, $now);
@@ -133,8 +137,11 @@ class BookingManager
         if (MonthCalendar::days($start, $end) < BookingMode::MIN_DAYS) {
             throw new BookingException(\sprintf('Минимальное размещение — %d дней.', BookingMode::MIN_DAYS));
         }
+        if (!$this->isAirtime($side) && MonthCalendar::monthCount($start, $end) < 1) {
+            throw new BookingException('Статика размещается минимум на 1 месяц.');
+        }
         // a running booking keeps its first day; a moved one can't start in the past
-        if (!$backdate && $request->isByDays() && $start->format('Y-m-d') !== $booking->getStartDate()->format('Y-m-d') && $start < $now->setTime(0, 0)) {
+        if (!$backdate && $request->startsOnChosenDay() && $start->format('Y-m-d') !== $booking->getStartDate()->format('Y-m-d') && $start < $now->setTime(0, 0)) {
             throw new BookingException('Первый день брони уже прошёл — выберите сегодня или позже.');
         }
 
