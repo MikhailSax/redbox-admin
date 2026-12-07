@@ -1182,9 +1182,9 @@ final class BookingControllerTest extends AdminWebTestCase
         self::assertSame(['Экранный'], $clients('?kind=airtime'));
         self::assertSame(['Декабрь', 'Октябрь'], $clients('?kind=side'));
         self::assertSame(['Экранный'], $clients('?author='.$me->getId()));
-        // side "А" takes the Latin "A" too, "В" the Latin "B"
+        // side "А" takes the Latin "A" too, "Б" the Latin "B" and the old "В"
         self::assertSame(['Экранный', 'Октябрь'], $clients('?side=А'));
-        self::assertSame(['Декабрь'], $clients('?side=В'));
+        self::assertSame(['Декабрь'], $clients('?side=Б'));
 
         // the chips count under the other filters
         $crawler = $this->client->request('GET', '/admin/bookings?month=2026-10');

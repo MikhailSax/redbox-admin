@@ -39,7 +39,7 @@ final readonly class BookingListQuery
         /** "asc" | "desc"; the default direction of the column otherwise */
         #[Assert\Length(max: 4)]
         public ?string $dir = null,
-        /** Side letter, "А" or "В" (Latin and "Б" count too): bookings of those sides only */
+        /** Side letter, "А" or "Б" (Latin and the old "В" count too): bookings of those sides only */
         #[Assert\Choice(choices: ProductListQuery::SIDES)]
         public ?string $side = null,
     ) {

@@ -31,7 +31,7 @@ final readonly class ReportQuery
         public ?string $to = null,
         #[Assert\Choice(choices: self::VIEWS)]
         public ?string $view = null,
-        /** Side letter, "А" or "В": only the bookings of those sides count */
+        /** Side letter, "А" or "Б": only the bookings of those sides count */
         #[Assert\Choice(choices: ProductListQuery::SIDES)]
         public ?string $side = null,
         /** Id of the user who made the bookings: only theirs count */

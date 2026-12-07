@@ -47,8 +47,8 @@ class AddressProgramImporter
     /** Types sold by airtime (slots of the block); created with that booking mode when missing */
     private const AIRTIME_TYPES = ['Видеоэкран'];
 
-    /** Latin letters typed instead of Cyrillic in side names */
-    private const SIDE_LETTERS = ['A' => 'А', 'B' => 'В', 'C' => 'С'];
+    /** Latin letters typed instead of Cyrillic in side names, and "В", the old name of side "Б" */
+    private const SIDE_LETTERS = ['A' => 'А', 'B' => 'Б', 'В' => 'Б', 'C' => 'С'];
 
     /** Words that don't tell addresses apart: "ул.", "у." (a typo), "д." */
     private const ADDRESS_NOISE = ['ул', 'у', 'улица', 'д', 'дом'];
@@ -207,7 +207,7 @@ class AddressProgramImporter
             $label = \sprintf('%s, сторона %s', $row->address, $sideName);
             $sides = $product->getSides()->filter(static fn (ProductSide $s) => self::sideName((string) $s->getName()) === $sideName)->getValues();
             if ([] !== $sides) {
-                $sides[0]->setName($sideName); // "B3" typed in Latin becomes "В3"
+                $sides[0]->setName($sideName); // "B3" typed in Latin, or the old "В3", becomes "Б3"
             } else {
                 // A prismatron split into faces by hand ("А1", "А2", "А3") is still listed as "А" in the price list
                 $sides = $product->getSides()->filter(static fn (ProductSide $s) => 1 === preg_match('/^'.preg_quote($sideName, '/').'\d+$/u', self::sideName((string) $s->getName())))->getValues();

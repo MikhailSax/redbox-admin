@@ -16,10 +16,10 @@ final readonly class ProductListQuery
     public const SORTS = ['name', 'district', 'price', 'status'];
 
     /** Sides the list is filtered by, as named in the cards */
-    public const SIDES = ['А', 'В'];
+    public const SIDES = ['А', 'Б'];
 
-    /** The same letter typed in Latin, or "Б" for "В" as the sides are called aloud */
-    private const SIDE_SPELLINGS = ['А' => ['А', 'A'], 'В' => ['В', 'B', 'Б']];
+    /** The same letter typed in Latin, or "В" for "Б" as the sides were called before the letters were renamed */
+    private const SIDE_SPELLINGS = ['А' => ['А', 'A'], 'Б' => ['Б', 'В', 'B']];
 
     public function __construct(
         #[Assert\Length(max: 100)]
@@ -52,7 +52,7 @@ final readonly class ProductListQuery
         public ?string $sort = null,
         #[Assert\Choice(choices: ['asc', 'desc'])]
         public ?string $dir = null,
-        /** Side letter, "А" or "В": structures that have it, their status counted by that side alone */
+        /** Side letter, "А" or "Б": structures that have it, their status counted by that side alone */
         #[Assert\Choice(choices: self::SIDES)]
         public ?string $side = null,
     ) {
@@ -69,7 +69,7 @@ final readonly class ProductListQuery
     }
 
     /**
-     * Side names that count as the side letter $side ("А" or "В"), in Latin and as said aloud; empty for none.
+     * Side names that count as the side letter $side ("А" or "Б"), in Latin and as named before; empty for none.
      *
      * @return list<string>
      */

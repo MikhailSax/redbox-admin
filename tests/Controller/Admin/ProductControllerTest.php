@@ -90,7 +90,7 @@ final class ProductControllerTest extends AdminWebTestCase
         self::assertStringContainsString('Ленина', $sideA[0][0]);
         self::assertSame('booked', $sideA[0][1]);
 
-        $sideB = $rows('side=В');
+        $sideB = $rows('side=Б');
         self::assertCount(2, $sideB);
         self::assertSame(['free', 'free'], array_column($sideB, 1));
 
@@ -126,7 +126,7 @@ final class ProductControllerTest extends AdminWebTestCase
         $values['product_form']['latitude'] = '55.7539303';
         $values['product_form']['longitude'] = '37.6205606';
         // A third side added on the page via the collection prototype
-        $values['product_form']['sides'][2] = ['name' => 'C', 'description' => 'Со стороны парка', 'productType' => (string) $this->prismatron->getId()];
+        $values['product_form']['sides'][2] = ['name' => 'С', 'description' => 'Со стороны парка', 'productType' => (string) $this->prismatron->getId()];
 
         $this->submit($uri, $values, [
             'product_form' => ['sides' => [
@@ -140,7 +140,7 @@ final class ProductControllerTest extends AdminWebTestCase
         self::assertSelectorTextContains('[role=alert]', 'Конструкция создана');
 
         // Product card shows the uploaded photos: large preview of the first one plus a thumbnail per photo
-        self::assertSelectorTextContains('[data-gallery-caption]', 'Сторона A');
+        self::assertSelectorTextContains('[data-gallery-caption]', 'Сторона А');
         self::assertCount(3, $crawler->filter('[data-gallery] [data-gallery-thumb]'));
         self::assertStringContainsString('/uploads/sides/front-', $crawler->filter('[data-gallery-main]')->attr('src'));
 
@@ -152,7 +152,7 @@ final class ProductControllerTest extends AdminWebTestCase
         self::assertSame('55.7539303', $product->getLatitude());
         self::assertSame('37.6205606', $product->getLongitude());
         self::assertSame($this->center->getId(), $product->getDistrict()?->getId());
-        self::assertSame(['A', 'B', 'C'], $product->getSides()->map(fn (ProductSide $s) => $s->getName())->getValues());
+        self::assertSame(['А', 'Б', 'С'], $product->getSides()->map(fn (ProductSide $s) => $s->getName())->getValues());
 
         [$sideA, $sideB, $sideC] = $product->getSides()->getValues();
         self::assertSame(['front.png', 'night.png'], $sideA->getPhotos()->map(fn (ProductSidePhoto $p) => $p->getOriginalName())->getValues());

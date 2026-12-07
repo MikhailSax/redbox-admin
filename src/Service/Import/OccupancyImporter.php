@@ -22,7 +22,7 @@ use Symfony\Component\Clock\ClockInterface;
  * shares with a structure's address ("Щит Бурвод" = "Бурвод ул. Кабанская и трасса Р-258"). The side is the one in
  * the first column ("А", "B2") or, for a screen whose rows are slot numbers, the one in the title ("… сторона Б");
  * a structure of one side takes every row, and a title naming no side means the structure's only screen.
- * Latin letters and "Б" are read as the Cyrillic "А", "В", "С" of the sides' names.
+ * Latin letters are read as the Cyrillic "А", "Б", "С" of the sides' names, and "В" as "Б", the side's name before.
  * A row of a screen takes one slot of its block; a row of a billboard the whole side.
  *
  * The client is found by name, loosely ("ООО "Диагрупп"" = "ДИАГРУПП ООО", "СМИТ-ТРЕЙД ООО (Тритон)" = "СМИТ-ТРЕЙД ООО");
@@ -38,8 +38,8 @@ class OccupancyImporter
     /** Words of titles and addresses that don't tell structures apart */
     private const TITLE_NOISE = ['экран', 'щит', 'сторона', 'сити', 'формат', 'улица', 'вблизи', 'дома', 'призматрон', 'тривижн'];
 
-    /** Latin letters and "Б" typed for the sides "А", "В", "С" */
-    private const SIDE_LETTERS = ['A' => 'А', 'B' => 'В', 'C' => 'С', 'Б' => 'В'];
+    /** Latin letters typed for the sides "А", "Б", "С", and "В", the old name of "Б" */
+    private const SIDE_LETTERS = ['A' => 'А', 'B' => 'Б', 'C' => 'С', 'В' => 'Б'];
 
     /** @var list<Product>|null */
     private ?array $products = null;
@@ -215,7 +215,7 @@ class OccupancyImporter
         $wanted = ctype_digit($row->code) ? $titleSide : $row->code;
 
         if (null !== $wanted) {
-            // "Б" is "В" only when the structure has no side "Б" of its own
+            // "В" is "Б" only when the structure has no side "В" of its own
             foreach ([false, true] as $loose) {
                 foreach ($sides as $side) {
                     if (self::sideKey((string) $side->getName(), $loose) === self::sideKey($wanted, $loose)) {
@@ -286,7 +286,7 @@ class OccupancyImporter
     private static function sideKey(string $name, bool $loose): string
     {
         $key = str_replace(' ', '', mb_strtoupper($name));
-        $letters = $loose ? self::SIDE_LETTERS : array_diff_key(self::SIDE_LETTERS, ['Б' => true]);
+        $letters = $loose ? self::SIDE_LETTERS : array_diff_key(self::SIDE_LETTERS, ['В' => true]);
 
         return strtr($key, $letters);
     }

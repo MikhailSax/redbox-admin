@@ -166,8 +166,8 @@ final class ReportControllerTest extends AdminWebTestCase
         self::assertSame('Загружено на', $text($this->client->getCrawler()->filter('[data-total="2"] dt')));
         self::assertSame('Загружено поверхностей', $text($this->client->getCrawler()->filter('[data-total="5"] dt')));
         // side "В" is the Latin "B" of the billboard alone: 1 of its 1 side
-        self::assertSame('30 000 ₽', $tile('&side=В', 2));
-        self::assertSame('100%', $tile('&side=В', 5));
+        self::assertSame('30 000 ₽', $tile('&side=Б', 2));
+        self::assertSame('100%', $tile('&side=Б', 5));
         // side "А": the billboard's A and the screen
         self::assertSame('60 000 ₽', $tile('&side=А', 2));
         // Anna's alone

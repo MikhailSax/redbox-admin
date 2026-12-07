@@ -84,8 +84,8 @@ final class ProductController extends AbstractController
     {
         $product = new Product();
         // Most structures are two-sided; extra sides can be added or removed in the form.
-        $product->addSide((new ProductSide())->setName('A'));
-        $product->addSide((new ProductSide())->setName('B'));
+        $product->addSide((new ProductSide())->setName('А'));
+        $product->addSide((new ProductSide())->setName('Б'));
 
         return $this->handleForm($request, $product, 'admin/product/new.html.twig', 'Конструкция создана');
     }

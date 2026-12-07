@@ -87,8 +87,8 @@ final class ImportAddressProgramCommandTest extends KernelTestCase
         self::assertStringContainsString('ул.Сухэ-Батора,7: https://yandex.ru/maps/-/Broken', $display);
         self::assertSame('Видеоэкран + Статика', $supersite->getTypeLabel());
 
-        // latin "B" becomes Cyrillic "В"; the static sides get a type of their own
-        self::assertSame(['А', 'В', 'С'], $supersite->getSides()->map(static fn (ProductSide $s) => $s->getName())->getValues());
+        // latin "B" becomes Cyrillic "Б"; the static sides get a type of their own
+        self::assertSame(['А', 'Б', 'С'], $supersite->getSides()->map(static fn (ProductSide $s) => $s->getName())->getValues());
         [$sideA, $sideB, $sideC] = $supersite->getSides()->getValues();
         self::assertNull($sideA->getProductType()); // follows the structure: a screen
         self::assertTrue($sideA->isAirtime());
@@ -144,7 +144,7 @@ final class ImportAddressProgramCommandTest extends KernelTestCase
         $screen = (new Product())->setName('ул.Ботаническая,2')->setCategory($category)->setProductType($video)->setPrice('47200')
             ->addSide($screenSide = (new ProductSide())->setName('А'));
         $poster = (new Product())->setName('ул. Ботаническая, 2')->setCategory($category)->setProductType($static)->setPrice('46000')
-            ->addSide($posterSide = (new ProductSide())->setName('В'))
+            ->addSide($posterSide = (new ProductSide())->setName('В')) // the old name of side Б
             ->addSide($twin = (new ProductSide())->setName('А')); // listed twice by mistake
         foreach ([$category, $video, $static, $screen, $poster] as $entity) {
             $this->em->persist($entity);
@@ -172,12 +172,12 @@ final class ImportAddressProgramCommandTest extends KernelTestCase
         foreach ($supersite->getSides() as $side) {
             $sides[$side->getName()] = [$side->getEffectiveProductType()->getName(), $side->isAirtime()];
         }
-        self::assertSame(['А' => ['Видеоэкран 12*4', true], 'В' => ['Статика', false], 'С' => ['Статика', false]], $sides);
+        self::assertSame(['А' => ['Видеоэкран 12*4', true], 'Б' => ['Статика', false], 'С' => ['Статика', false]], $sides);
 
         // the bookings of both sides are kept: the twin side А handed its booking to the one that stays
         $bookings = $this->em->getRepository(Booking::class)->findBy([], ['startDate' => 'ASC']);
         self::assertCount(2, $bookings);
-        self::assertSame(['В', 'А'], array_map(static fn (Booking $b) => $b->getSide()->getName(), $bookings));
+        self::assertSame(['Б', 'А'], array_map(static fn (Booking $b) => $b->getSide()->getName(), $bookings));
         self::assertSame([$screenId, $screenId], array_map(static fn (Booking $b) => $b->getProduct()->getId(), $bookings));
     }
 
@@ -186,7 +186,7 @@ final class ImportAddressProgramCommandTest extends KernelTestCase
         $this->writeFile(staticPriceA: 28800);
         $this->tester->execute(['file' => $this->file]);
 
-        // A manager gave the structure a type of their own and typed side "В" in Latin
+        // A manager gave the structure a type of their own and typed side "Б" as a Latin "B"
         $supersite = $this->product('ул. Ботаническая, 2');
         $screen = (new ProductType())->setName('Видеоэкран 12*4')->setBookingMode(BookingMode::Airtime);
         $this->em->persist($screen);
@@ -204,7 +204,7 @@ final class ImportAddressProgramCommandTest extends KernelTestCase
         self::assertMatchesRegularExpression('/Стороны\s+0\s+6/u', $this->tester->getDisplay());
         $supersite = $this->product('ул. Ботаническая, 2');
         self::assertSame('Видеоэкран 12*4', $supersite->getProductType()->getName()); // kept
-        self::assertSame(['А1', 'А2', 'В', 'С'], $supersite->getSides()->map(static fn (ProductSide $s) => $s->getName())->getValues());
+        self::assertSame(['А1', 'А2', 'Б', 'С'], $supersite->getSides()->map(static fn (ProductSide $s) => $s->getName())->getValues());
         self::assertSame([null, null, 'Статика', 'Статика'], $supersite->getSides()->map(static fn (ProductSide $s) => $s->getProductType()?->getName())->getValues());
         self::assertSame('51.8413100', $supersite->getLatitude());
 
