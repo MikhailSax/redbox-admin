@@ -21,3 +21,6 @@ when@test:
         test: true
         session:
             storage_factory_id: session.storage.factory.mock_file
+        # tests never go online (the map of the proposal PDF, etc.): every request gets an empty 200
+        http_client:
+            mock_response_factory: true

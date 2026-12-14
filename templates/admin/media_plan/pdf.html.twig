@@ -1,4 +1,4 @@
-{# Commercial proposal PDF (dompdf: CSS 2.1, tables instead of flex/grid). Vars: plan, photos[itemId] ({src, width, height, top} in mm|null), generatedAt #}
+{# Commercial proposal PDF (dompdf: CSS 2.1, tables instead of flex/grid). Vars: plan, photos[itemId] ({src, width, height, top, left} in mm|null), maps[itemId] (JPEG data URI|null), generatedAt #}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -20,18 +20,25 @@
         .client td { padding: 3.5mm 4mm; vertical-align: top; width: 33%; }
         .label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.4pt; color: #71717a; }
         .value { font-size: 11pt; font-weight: bold; color: #09090b; }
-        .item { border: 0.3mm solid #e4e4e7; margin-bottom: 3mm; page-break-inside: avoid; }
+        .item { border: 0.3mm solid #e4e4e7; margin-bottom: 5mm; page-break-inside: avoid; }
         .item td { vertical-align: top; }
-        .photo { width: 50mm; padding: 3mm; }
-        .photo .frame { width: 50mm; height: 31mm; }
-        .photo img { display: block; border-radius: 2mm; }
-        .nophoto { width: 50mm; height: 31mm; background: #f4f4f5; border-radius: 2mm; text-align: center; line-height: 31mm; color: #a1a1aa; }
-        .info { padding: 3.5mm 4mm 3.5mm 1mm; }
-        .name { font-size: 12pt; font-weight: bold; color: #09090b; margin-bottom: 1mm; }
+        .item .head td { padding: 3mm 3mm 2mm; vertical-align: bottom; }
+        .item .head td.r { text-align: right; white-space: nowrap; }
+        .visual { padding: 0 3mm; }
+        .visual td { padding: 0; }
+        .visual td.gap { width: 4mm; }
+        .frame { width: 96mm; height: 68mm; background: #f4f4f5; border-radius: 2mm; }
+        .frame img { display: block; border-radius: 2mm; }
+        .mapframe { width: 70mm; height: 68mm; background: #f4f4f5; border-radius: 2mm; }
+        .mapframe img { display: block; width: 70mm; height: 68mm; border-radius: 2mm; }
+        .empty { text-align: center; line-height: 68mm; color: #a1a1aa; }
+        .caption { font-size: 7.5pt; color: #71717a; padding-top: 1mm; }
+        .info { padding: 2mm 3mm 3mm; }
+        .name { font-size: 13pt; font-weight: bold; color: #09090b; }
         .specs td { padding: 0.6mm 0; font-size: 9pt; }
-        .specs td.k { color: #71717a; width: 25mm; }
-        .price { text-align: right; padding: 3.5mm 4mm; width: 34mm; }
-        .price .sum { font-size: 13pt; font-weight: bold; color: #09090b; }
+        .specs td.k { color: #71717a; width: 27mm; }
+        .price { text-align: right; padding: 2mm 3mm 3mm; width: 60mm; }
+        .price .sum { font-size: 14pt; font-weight: bold; color: #09090b; }
         .services td { padding: 2mm 2.5mm; border-bottom: 0.3mm solid #e4e4e7; font-size: 9.5pt; }
         .services .head td { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.4pt; color: #71717a; background: #f4f4f5; }
         .services td.r { text-align: right; white-space: nowrap; }
@@ -69,24 +76,43 @@
     {% for item in plan.items %}
         {% set product = item.product %}
         <table class="item">
+            <tr class="head">
+                <td><div class="name">{{ item.displayTitle }}</div></td>
+                <td class="r muted small">{% if item.displayFormat %}{{ item.displayFormat }} · {% endif %}сторона {{ item.side.name }}</td>
+            </tr>
             <tr>
-                <td class="photo">
-                    {% set photo = photos[item.id] %}
-                    {% if photo %}
-                        <div class="frame"><img src="{{ photo.src }}" alt="" style="width: {{ photo.width }}mm; height: {{ photo.height }}mm; margin: {{ photo.top }}mm auto 0"></div>
-                    {% else %}
-                        <div class="nophoto">нет фото</div>
-                    {% endif %}
+                <td colspan="2" class="visual">
+                    <table>
+                        <tr>
+                            <td style="width: 96mm">
+                                {% set photo = photos[item.id] %}
+                                {% if photo %}
+                                    <div class="frame"><img src="{{ photo.src }}" alt="" style="width: {{ photo.width }}mm; height: {{ photo.height }}mm; margin: {{ photo.top }}mm 0 0 {{ photo.left }}mm"></div>
+                                {% else %}
+                                    <div class="frame empty">нет фото</div>
+                                {% endif %}
+                            </td>
+                            <td class="gap"></td>
+                            <td style="width: 70mm">
+                                {% set map = maps[item.id] %}
+                                {% if map %}
+                                    <div class="mapframe"><img src="{{ map }}" alt=""></div>
+                                {% else %}
+                                    <div class="mapframe empty">карта недоступна</div>
+                                {% endif %}
+                                {% if product.latitude and product.longitude %}<div class="caption">Координаты: {{ product.latitude|number_format(5, '.', '') }}, {{ product.longitude|number_format(5, '.', '') }}</div>{% endif %}
+                            </td>
+                        </tr>
+                    </table>
                 </td>
+            </tr>
+            <tr>
                 <td class="info">
-                    <div class="name">{{ item.displayTitle }}</div>
                     <table class="specs">
-                        {% if item.displayFormat %}<tr><td class="k">Формат</td><td>{{ item.displayFormat }}</td></tr>{% endif %}
-                        <tr><td class="k">Сторона</td><td>{{ item.side.name }}{% if item.slots %} · {{ item.slots|plural('слот', 'слота', 'слотов') }} по {{ item.side.secondsPerSlot(item.slotSeconds) }} сек, блок {{ item.side.loopSeconds }} сек{% endif %}</td></tr>
+                        {% if item.slots %}<tr><td class="k">Показы</td><td>{{ item.slots|plural('слот', 'слота', 'слотов') }} по {{ item.side.secondsPerSlot(item.slotSeconds) }} сек, блок {{ item.side.loopSeconds }} сек</td></tr>{% endif %}
                         {% if item.side.workHoursLabel %}<tr><td class="k">Время работы</td><td>{{ item.side.workHoursLabel }}</td></tr>{% endif %}
                         {% if product.district %}<tr><td class="k">Район</td><td>{{ product.district.name }}</td></tr>{% endif %}
                         {% if item.contacts is not null %}<tr><td class="k">Контакты</td><td>{{ item.contacts|number_format(0, ',', ' ') }} за период</td></tr>{% endif %}
-                        {% if product.latitude and product.longitude %}<tr><td class="k">Координаты</td><td>{{ product.latitude|number_format(5, '.', '') }}, {{ product.longitude|number_format(5, '.', '') }}</td></tr>{% endif %}
                         {% if item.displayDescription %}<tr><td class="k">Описание</td><td style="white-space: pre-line">{{ item.displayDescription }}</td></tr>{% endif %}
                     </table>
                 </td>
