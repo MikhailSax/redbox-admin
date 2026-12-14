@@ -60,6 +60,49 @@ class StaticMapTest extends TestCase
         self::assertNull($map->jpeg(55.76, 37.62, 400, 400));
     }
 
+    public function testMapsOfAPlanAreFetchedTogetherAndOnlyMissingOnes(): void
+    {
+        $requests = [];
+        $client = new MockHttpClient(static function (string $method, string $url) use (&$requests) {
+            $requests[] = $url;
+
+            return new MockResponse(self::png(10, 10));
+        });
+        $map = new StaticMap($client, new ArrayAdapter(), new NullLogger());
+        $map->jpeg(55.75, 37.62, 400, 400);
+
+        $maps = $map->jpegs([7 => [55.75, 37.62], 8 => [55.76, 37.63], 9 => [55.75, 37.62]], 400, 400);
+
+        self::assertSame([7, 8, 9], array_keys($maps));
+        self::assertNotNull($maps[8]);
+        self::assertSame($maps[7], $maps[9]);
+        self::assertCount(2, $requests, 'the cached point is not asked again, the same point is asked once');
+    }
+
+    public function testFailureIsRememberedSoTheNextPdfDoesNotWaitAgain(): void
+    {
+        $calls = 0;
+        $client = new MockHttpClient(static function () use (&$calls) {
+            ++$calls;
+
+            return new MockResponse('', ['http_code' => 429]);
+        });
+        $map = new StaticMap($client, new ArrayAdapter(), new NullLogger());
+
+        self::assertNull($map->jpeg(55.75, 37.62, 400, 400));
+        self::assertNull($map->jpeg(55.75, 37.62, 400, 400));
+        self::assertSame(1, $calls);
+    }
+
+    public function testNetworkErrorGivesNoMapInsteadOfAnException(): void
+    {
+        $map = new StaticMap(new MockHttpClient([
+            new MockResponse([new \RuntimeException('connection reset')]),
+        ]), new ArrayAdapter(), new NullLogger());
+
+        self::assertNull($map->jpeg(55.75, 37.62, 400, 400));
+    }
+
     private static function png(int $width, int $height): string
     {
         ob_start();

@@ -6,6 +6,7 @@ use App\Entity\MediaPlan;
 use App\Entity\MediaPlanItem;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\String\Slugger\SluggerInterface;
 use Twig\Environment;
@@ -28,6 +29,7 @@ class MediaPlanPdf
         private readonly Environment $twig,
         private readonly SluggerInterface $slugger,
         private readonly StaticMap $staticMap,
+        private readonly LoggerInterface $logger,
         #[Autowire('%app.uploads_dir%')]
         private readonly string $uploadsDir,
         #[Autowire('%kernel.project_dir%/public/images/brand/logo-180.png')]
@@ -37,11 +39,14 @@ class MediaPlanPdf
 
     public function render(MediaPlan $plan): string
     {
-        $photos = $maps = [];
+        // a long plan with big photos takes a while on a shared hosting; maps have their own budget
+        @set_time_limit(120);
+
+        $photos = [];
         foreach ($plan->getItems() as $item) {
             $photos[$item->getId()] = $this->photoFor($item);
-            $maps[$item->getId()] = $this->mapFor($item);
         }
+        $maps = $this->mapsFor($plan);
 
         $html = $this->twig->render('admin/media_plan/pdf.html.twig', [
             'plan' => $plan,
@@ -72,23 +77,38 @@ class MediaPlanPdf
     }
 
     /**
-     * Piece of the map with a pin on the structure, as a JPEG data URI; null without coordinates or a map.
+     * Piece of the map with a pin on each structure, as JPEG data URIs by item id
+     * (null without coordinates or when the map service did not answer in time).
+     *
+     * @return array<int, string|null>
      */
-    private function mapFor(MediaPlanItem $item): ?string
+    private function mapsFor(MediaPlan $plan): array
     {
-        $product = $item->getProduct();
-        if (null === $product?->getLatitude() || null === $product->getLongitude()) {
-            return null;
+        $maps = $points = [];
+        foreach ($plan->getItems() as $item) {
+            $maps[$item->getId()] = null;
+            $product = $item->getProduct();
+            if (null !== $product?->getLatitude() && null !== $product->getLongitude()) {
+                $points[$item->getId()] = [(float) $product->getLatitude(), (float) $product->getLongitude()];
+            }
         }
 
-        $jpeg = $this->staticMap->jpeg(
-            (float) $product->getLatitude(),
-            (float) $product->getLongitude(),
-            (int) round(self::MAP_WIDTH * self::MAP_PX_PER_MM),
-            (int) round(self::MAP_HEIGHT * self::MAP_PX_PER_MM),
-        );
+        try {
+            $jpegs = $this->staticMap->jpegs(
+                $points,
+                (int) round(self::MAP_WIDTH * self::MAP_PX_PER_MM),
+                (int) round(self::MAP_HEIGHT * self::MAP_PX_PER_MM),
+            );
+        } catch (\Throwable $e) {
+            // the proposal is still worth having without maps
+            $this->logger->error('Maps of the media plan PDF failed: {message}', ['message' => $e->getMessage(), 'exception' => $e]);
+            $jpegs = [];
+        }
+        foreach ($jpegs as $id => $jpeg) {
+            $maps[$id] = null === $jpeg ? null : 'data:image/jpeg;base64,'.base64_encode($jpeg);
+        }
 
-        return null === $jpeg ? null : 'data:image/jpeg;base64,'.base64_encode($jpeg);
+        return $maps;
     }
 
     /**
@@ -107,12 +127,15 @@ class MediaPlanPdf
         $path = $this->uploadsDir.'/'.$photo::UPLOAD_FOLDER.'/'.$photo->getFilename();
         $data = is_file($path) ? file_get_contents($path) : false;
         $image = false !== $data ? @imagecreatefromstring($data) : false;
+        unset($data);
         if (false === $image) {
             return null;
         }
 
-        if (imagesx($image) > self::PHOTO_WIDTH) {
-            $image = imagescale($image, self::PHOTO_WIDTH) ?: $image;
+        // ~370 dpi in the frame is plenty for print; a portrait photo is limited by its height
+        $fit = min(1, self::PHOTO_WIDTH / imagesx($image), self::PHOTO_WIDTH * self::FRAME_HEIGHT / self::FRAME_WIDTH / imagesy($image));
+        if ($fit < 1) {
+            $image = imagescale($image, max(1, (int) round(imagesx($image) * $fit)), max(1, (int) round(imagesy($image) * $fit))) ?: $image;
         }
 
         ob_start();
