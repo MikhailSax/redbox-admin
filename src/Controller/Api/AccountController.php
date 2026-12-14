@@ -116,7 +116,7 @@ final class AccountController extends AbstractController
 
         return new Response($pdf->render($plan), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, 'Медиаплан — '.$plan->getTitle().'.pdf', $pdf->asciiFilename($plan)),
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $pdf->filename($plan), $pdf->asciiFilename($plan)),
             'Cache-Control' => 'private, no-store',
         ]);
     }

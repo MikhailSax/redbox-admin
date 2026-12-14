@@ -69,6 +69,17 @@ class MediaPlanPdf
     }
 
     /**
+     * "Медиаплан — Кафе «Лето».pdf": the download name. A title is free text ("Щиты 1/2"),
+     * but a file name may not have slashes (HeaderUtils::makeDisposition() throws) or control characters.
+     */
+    public function filename(MediaPlan $plan): string
+    {
+        $title = trim((string) preg_replace(['~[/\\\\]+~u', '~[\\x00-\\x1F\\x7F]+~u', '~\\s{2,}~u'], ['-', ' ', ' '], (string) $plan->getTitle()), ' -');
+
+        return 'Медиаплан'.('' !== $title ? ' — '.$title : '').'.pdf';
+    }
+
+    /**
      * "Mediaplan-Kafe-Leto.pdf": ASCII fallback for the download name.
      */
     public function asciiFilename(MediaPlan $plan): string

@@ -427,7 +427,7 @@ final class MediaPlanController extends AbstractController
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => HeaderUtils::makeDisposition(
                 HeaderUtils::DISPOSITION_INLINE,
-                'Медиаплан — '.$plan->getTitle().'.pdf',
+                $pdf->filename($plan),
                 $pdf->asciiFilename($plan),
             ),
         ]);
